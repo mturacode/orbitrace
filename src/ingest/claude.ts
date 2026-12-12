@@ -91,7 +91,9 @@ export class ClaudeSessionParser implements SessionParser {
         if (typeof block.id === "string") this.pending.set(block.id, { paths, tool });
         const label = labelFor(tool, block.input ?? {});
         if (paths.length === 0) out.push({ t, agent: this.agent, kind, path: "", tokens: 0, tool, label });
-        for (const path of paths) out.push({ t, agent: this.agent, kind, path, tokens: 0, tool, label });
+        // a bare tool name ("Read") says less than the path it touched, so the ticker falls back to the path
+        const fileLabel = label === tool.replace(/^mcp__.*__/, "") ? undefined : label;
+        for (const path of paths) out.push({ t, agent: this.agent, kind, path, tokens: 0, tool, label: fileLabel });
       }
     } else {
       for (const block of content) {

@@ -1,9 +1,29 @@
 {
   "name": "orbitrace",
   "version": "0.1.0",
-  "description": "Watch your coding agent orbit your codebase: a live 3D x-ray of Claude Code sessions and git history.",
-  "type": "module",
+  "description": "Watch your coding agent orbit your codebase: a live 3D replay of Claude Code and Codex CLI sessions and git history.",
+  "keywords": [
+    "claude-code",
+    "codex",
+    "coding-agent",
+    "visualization",
+    "webgl",
+    "threejs",
+    "3d",
+    "git",
+    "developer-tools",
+    "observability"
+  ],
+  "homepage": "https://github.com/mturacode/orbitrace#readme",
+  "bugs": {
+    "url": "https://github.com/mturacode/orbitrace/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mturacode/orbitrace.git"
+  },
   "license": "MIT",
+  "type": "module",
   "bin": {
     "orbitrace": "dist/cli.js"
   },

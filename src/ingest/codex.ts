@@ -213,7 +213,9 @@ function shellTouches(cmd: string, workdir: string | undefined, ctx: PathContext
 }
 
 function fileTouch(kind: EventKind, raw: string, ctx: PathContext, label: string): Touch {
-  return { kind, path: normalizePath(raw, ctx), label: `${label}: ${clip(raw)}` };
+  const path = normalizePath(raw, ctx);
+  // the repo-relative path, never the absolute one: a recording must not spell out the user's home folder
+  return { kind, path, label: `${label}: ${clip(path)}` };
 }
 
 function normalizeAbs(dir: string, ctx: PathContext): string {

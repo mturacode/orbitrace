@@ -2,6 +2,10 @@
 
 Watch your coding agent orbit your codebase.
 
+![orbitrace replaying a synthetic session: a main agent and three subagents working across a monorepo](docs/hero.jpg)
+
+<sub>A synthetic session over a made-up monorepo, rendered by <code>scripts/hero.mjs</code>. No real session data is in this repo.</sub>
+
 orbitrace opens a 60 FPS WebGL view of your repo in the browser. Every file and folder is a node in a radial 3D tree. While Claude Code or Codex CLI works, a comet flies to each file it reads, greps or edits. Edits glow gold, failed tool calls pulse red, and the header shows the context window filling up. A scrubber lets you rewind the whole session. `--git` replays your commit history the same way, and the `REC` button saves a 15 second WebM clip you can post as is.
 
 ```bash
@@ -12,6 +16,18 @@ npx orbitrace --git 300       # replay the last 300 commits
 ```
 
 There are no runtime dependencies, no accounts and no network calls. It reads files that are already on your disk and serves the viewer on `127.0.0.1`.
+
+> **Not on npm yet.** Until the first release, run it from a clone (Node 20 or newer, any browser with WebGL2):
+>
+> ```bash
+> git clone https://github.com/mturacode/orbitrace && cd orbitrace
+> pnpm install && pnpm build
+> node dist/cli.js --cwd /path/to/your/repo     # or: pnpm link --global, then `orbitrace` anywhere
+> ```
+
+## Why
+
+A coding agent's transcript is thousands of lines of JSON. The questions you actually have are spatial: which part of the repo is it in, is it circling the same three files, did the test it just ran fail, how full is its context. orbitrace answers those at a glance, live or after the fact, and the 15 second clip is the easiest way to show someone else what a session looked like.
 
 ## What you see
 
@@ -80,6 +96,16 @@ pnpm test:e2e       # builds, then renders real sessions in headless Chrome and 
 ```
 
 `pnpm test:e2e` needs Chrome (or a Playwright Chromium in its cache) and `ffprobe`, which checks the recorded WebM. Set `ORBITRACE_SHOTS=<dir>` to save the screenshots it checks.
+
+## Privacy
+
+orbitrace only reads: the session log you point it at (or the newest one for the folder), the repo's file list, and `git log` in `--git` mode. File contents are never read or sent. The server binds to `127.0.0.1` only. A recording contains whatever is on screen, including file paths, so look at a clip before you post it.
+
+## Limits
+
+- Token numbers per file are an estimate (tool output length / 4). Agents report tokens per model call, not per file.
+- Codex support was written from the structure of the rollout format, which is not documented and has changed during 2026. If a newer Codex version logs something orbitrace does not recognise, it shows up as a grey `tool` event instead of breaking.
+- Very large sessions (100k+ events) take a few seconds to parse and send a snapshot of tens of MB to the browser.
 
 ## License
 

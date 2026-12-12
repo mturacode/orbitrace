@@ -43,6 +43,13 @@ describe("ClaudeSessionParser", () => {
     ]);
   });
 
+  it("labels file events with what they say, not the bare tool name", () => {
+    const { events } = parse();
+    const calls = events.filter((e) => ["read", "edit", "bash", "search"].includes(e.kind));
+    // Read/Edit carry no extra text: no label, so the ticker shows the path; Bash and Grep keep theirs
+    expect(calls.map((e) => e.label)).toEqual([undefined, undefined, "Bash: Run app tests", "Grep: TODO", undefined]);
+  });
+
   it("estimates injected tokens from tool output length and marks errors", () => {
     const { events } = parse();
     const results = events.filter((e) => e.kind === "result" || e.kind === "error");

@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { OUTSIDE } from "../src/core/types.js";
 import { CodexSessionParser, shellKind } from "../src/ingest/codex.js";
 import { codexSubagentFiles, detectFormat, latestCodexSession } from "../src/ingest/discover.js";
-import { CELL_LINES, CWD, DIRECT_LINES, HOME, sessionMeta } from "./codex-fixtures.js";
+import { CELL_LINES, CWD, DIRECT_LINES, HOME, customCall, sessionMeta } from "./codex-fixtures.js";
 import { REPO_FILES, SESSION_LINES } from "./fixtures.js";
 
 function knownSet(files: string[]): Set<string> {
@@ -61,6 +61,12 @@ describe("CodexSessionParser, direct tool calls", () => {
       ["think", { fresh: 240, context: 5000 }, "gpt-5.5-codex"],
       ["think", { fresh: 240, context: 5000 }, "gpt-5.5-codex"],
     ]);
+  });
+
+  it("labels patched files with the repo-relative path, never the absolute one", () => {
+    const patch = `*** Begin Patch\n*** Add File: ${CWD}/src/abs.ts\n+export {};\n*** End Patch`;
+    const events = parse([sessionMeta("s1"), customCall(500, "p9", "apply_patch", patch)]).events;
+    expect(events.filter((e) => e.path).map((e) => [e.path, e.label])).toEqual([["src/abs.ts", "apply_patch: src/abs.ts"]]);
   });
 
   it("keeps session metadata", () => {

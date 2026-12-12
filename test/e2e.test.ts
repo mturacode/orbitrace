@@ -10,7 +10,7 @@ import { join, resolve } from "node:path";
 import { chromium, type Browser, type Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startServer } from "../src/server.js";
-import { ClaudeSource, GitSource, type Source } from "../src/sources.js";
+import { SessionSource, GitSource, type Source } from "../src/sources.js";
 import { assistant, SESSION_LINES, toolUse } from "./fixtures.js";
 
 const WEB = resolve(import.meta.dirname, "../dist/web");
@@ -107,7 +107,7 @@ describe.skipIf(!process.env.ORBITRACE_E2E)("viewer in a real browser", () => {
     const session = join(root, "s.jsonl");
     writeFileSync(session, lines.join("\n") + "\n");
 
-    const source = new ClaudeSource(session, repo, false);
+    const source = new SessionSource(session, repo, false);
     const { probe, errors, state, page } = await render(browser, source, "claude.png");
     const download = page.waitForEvent("download", { timeout: 15_000 });
     await page.evaluate(() => window.__orbitrace.record(2));
@@ -154,7 +154,7 @@ describe.skipIf(!process.env.ORBITRACE_E2E)("viewer in a real browser", () => {
     const session = join(root, "big.jsonl");
     writeFileSync(session, lines.join("\n") + "\n");
 
-    const source = new ClaudeSource(session, repo, false);
+    const source = new SessionSource(session, repo, false);
     const { probe, errors, state, page } = await render(browser, source, "big.png", 0.8);
     source.close();
     await page.close();

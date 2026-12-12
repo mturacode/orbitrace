@@ -8,6 +8,13 @@ export interface SessionMeta {
   sessionId?: string;
 }
 
+/** What a session source needs from a log parser: Claude Code and Codex CLI each have one. */
+export interface SessionParser {
+  readonly meta: SessionMeta;
+  pushLine(line: string): OrbitEvent[];
+  pushText(text: string): OrbitEvent[];
+}
+
 interface PendingTool {
   paths: string[];
   tool: string;
@@ -20,7 +27,7 @@ const MAX_PATHS_PER_CALL = 6;
  * Usage is counted once per assistant message id (Claude Code repeats it on every
  * content-block line of the same message).
  */
-export class ClaudeSessionParser {
+export class ClaudeSessionParser implements SessionParser {
   readonly meta: SessionMeta = {};
   private readonly seenMessages = new Set<string>();
   private readonly pending = new Map<string, PendingTool>();

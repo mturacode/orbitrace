@@ -2,11 +2,12 @@ import { appendFileSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { parseArgs } from "../src/cli.js";
+import { findSession, parseArgs } from "../src/cli.js";
 import type { Snapshot } from "../src/core/types.js";
 import { latestSession, listRepoFiles, projectDirFor, subagentFiles } from "../src/ingest/discover.js";
 import { startServer } from "../src/server.js";
-import { ClaudeSource, JsonlTail } from "../src/sources.js";
+import { SessionSource, JsonlTail } from "../src/sources.js";
+import { CWD as CODEX_CWD, DIRECT_LINES, fnCall, sessionMeta } from "./codex-fixtures.js";
 import { assistant, SESSION_LINES, toolResult, toolUse, user } from "./fixtures.js";
 
 let root: string;
@@ -65,7 +66,7 @@ describe("JsonlTail", () => {
   });
 });
 
-describe("ClaudeSource + server", () => {
+describe("SessionSource + server", () => {
   it("serves a snapshot, streams appended events over SSE, and picks up subagents", async () => {
     const repo = join(root, "demo");
     mkdirSync(join(repo, "src"), { recursive: true });
@@ -80,7 +81,7 @@ describe("ClaudeSource + server", () => {
     mkdirSync(web, { recursive: true });
     writeFileSync(join(web, "index.html"), "<!doctype html><title>t</title>");
 
-    const source = new ClaudeSource(session, repo, true);
+    const source = new SessionSource(session, repo, true);
     const srv = await startServer(source, web, 0);
     try {
       const snap = (await (await fetch(`${srv.url}/api/snapshot`)).json()) as Snapshot;
@@ -142,7 +143,70 @@ describe("parseArgs", () => {
     expect(parseArgs(["--git", "50", "--no-open", "--port", "9000"], "/w")).toMatchObject({ git: 50, open: false, port: 9000 });
     expect(parseArgs(["--", "claude", "--resume", "x"], "/w").command).toEqual(["claude", "--resume", "x"]);
     expect(parseArgs(["s.jsonl"], "/w").file).toMatch(/s\.jsonl$/);
+    expect(parseArgs(["--codex"], "/w").agent).toBe("codex");
+    expect(parseArgs(["--claude"], "/w").agent).toBe("claude");
     expect(() => parseArgs(["--bogus"], "/w")).toThrow(/unknown option/);
     expect(() => parseArgs(["--port", "x"], "/w")).toThrow(/port/);
+  });
+});
+
+describe("Codex CLI sessions", () => {
+  function setup(name: string) {
+    const repo = join(root, name);
+    mkdirSync(join(repo, "src"), { recursive: true });
+    mkdirSync(join(repo, "test"), { recursive: true });
+    for (const f of ["src/app.ts", "test/app.test.ts"]) writeFileSync(join(repo, f), "");
+    const home = join(root, `${name}-codex`);
+    const day = join(home, "sessions", "2026", "12", "12");
+    mkdirSync(day, { recursive: true });
+    const main = join(day, "rollout-2026-12-12T10-00-00-main.jsonl");
+    writeFileSync(main, DIRECT_LINES.map((l) => l.replaceAll(CODEX_CWD, repo)).join("\n") + "\n");
+    return { repo, home, day, main };
+  }
+
+  it("streams a rollout with its nicknamed subagents through the same source", async () => {
+    const { repo, home, day, main } = setup("cx");
+    const prev = process.env.CODEX_HOME;
+    process.env.CODEX_HOME = home;
+    const source = new SessionSource(main, undefined, true);
+    try {
+      const snap = source.snapshot();
+      expect(snap.mode).toBe("codex");
+      expect(snap.title).toBe("cx");
+      expect(snap.subtitle).toContain("gpt-5.5-codex");
+      expect(snap.events.filter((e) => e.kind === "edit").map((e) => e.path)).toEqual(["src/app.ts"]);
+
+      const got: string[] = [];
+      source.subscribe((m) => got.push(JSON.stringify(m)));
+      const sub = [
+        sessionMeta("019d-sub", { parent_thread_id: "019d-main", agent_nickname: "Ada", source: { subagent: {} } }),
+        fnCall(30, "s1", "exec_command", { cmd: "cat src/app.ts" }),
+      ].map((l) => l.replaceAll(CODEX_CWD, repo));
+      writeFileSync(join(day, "rollout-2026-12-12T10-01-00-sub.jsonl"), sub.join("\n") + "\n");
+      for (let i = 0; i < 40 && !got.join("").includes("subagent Ada"); i++) await sleep(50);
+      expect(got.join("")).toContain("subagent Ada");
+      expect(got.join("")).toContain('"kind":"read"');
+    } finally {
+      source.close();
+      if (prev === undefined) delete process.env.CODEX_HOME;
+      else process.env.CODEX_HOME = prev;
+    }
+  });
+
+  it("opens whichever agent logged most recently, unless one is named", () => {
+    const { repo, home, main } = setup("pick");
+    const claudeDir = join(root, "pick-claude");
+    mkdirSync(claudeDir, { recursive: true });
+    const claude = join(claudeDir, "s.jsonl");
+    writeFileSync(claude, "");
+    utimesSync(claude, 1000, 1000);
+    utimesSync(main, 2000, 2000);
+    const dirs = { claudeProjectDir: claudeDir, codexHome: home };
+    expect(findSession(repo, undefined, dirs)).toBe(main);
+    expect(findSession(repo, "claude", dirs)).toBe(claude);
+    utimesSync(claude, 3000, 3000);
+    expect(findSession(repo, undefined, dirs)).toBe(claude);
+    expect(findSession(repo, "codex", dirs)).toBe(main);
+    expect(findSession(join(root, "nowhere"), "codex", dirs)).toBeUndefined();
   });
 });

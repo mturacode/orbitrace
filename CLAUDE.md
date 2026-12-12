@@ -17,6 +17,8 @@ Done for v0 means: point it at a real Claude Code session JSONL (`~/.claude/proj
 - The npm name `glassbox` is taken, which is why the project is `orbitrace` (free on npm as of 2026-12-12; not published yet).
 - Bloom spreads a single NaN pixel over the whole frame. Any shader value that can go out of range (pow, sqrt, division) needs a guard; `test/e2e.test.ts` has a large-session regression test for this.
 - Claude Code session JSONL carries token usage per assistant turn, not per file. Any "tokens per file" number is an attribution heuristic and must be labelled as one in the UI.
+- Codex CLI rollouts (`src/ingest/codex.ts`) come in two shapes: direct `exec_command`/`apply_patch` calls (mid-2026) and code-mode `exec` cells whose JS input calls several `tools.*` (late 2026). The parser was written from the log structure only; `test/codex-fixtures.ts` is synthetic. Codex `input_tokens` already include cached input, unlike Claude's. Event kinds for shell commands come from `shellKind()`, a heuristic on the first real command word.
+- Codex subagents are separate rollouts linked by `parent_thread_id`, found by scanning the parent's day folder and the next two (`codexSubagentFiles`).
 - Every LLM call (if any is ever added) goes through turac-llm-router-pro (`TURAC_LLM_ROUTER_URL`, `TURAC_LLM_ROUTER_KEY`).
 
 ## Agent skills

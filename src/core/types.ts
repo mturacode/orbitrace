@@ -38,7 +38,7 @@ export interface AgentInfo {
   label: string;
 }
 
-export type SourceMode = "claude" | "git" | "waiting";
+export type SourceMode = "claude" | "codex" | "git" | "waiting";
 
 export interface Snapshot {
   mode: SourceMode;

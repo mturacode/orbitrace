@@ -2,8 +2,18 @@ import { closeSync, openSync, readSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename } from "node:path";
 import type { AgentInfo, OrbitEvent, Snapshot } from "./core/types.js";
-import { ClaudeSessionParser } from "./ingest/claude.js";
-import { latestSession, listRepoFiles, projectDirFor, subagentFiles } from "./ingest/discover.js";
+import { ClaudeSessionParser, type SessionParser } from "./ingest/claude.js";
+import { CodexSessionParser } from "./ingest/codex.js";
+import {
+  codexSubagentFiles,
+  detectFormat,
+  latestCodexSession,
+  latestSession,
+  listRepoFiles,
+  projectDirFor,
+  subagentFiles,
+  type SessionFormat,
+} from "./ingest/discover.js";
 import { readGitHistory } from "./ingest/git.js";
 
 /** `total` is the source's event count after this batch, so a client that loaded a snapshot of N events can drop the overlap. */
@@ -68,10 +78,11 @@ class Emitter {
 interface AgentStream {
   info: AgentInfo;
   tail: JsonlTail;
-  parser: ClaudeSessionParser;
+  parser: SessionParser;
 }
 
-export class ClaudeSource implements Source {
+/** A Claude Code session or a Codex CLI rollout, with its subagents, tailed live. */
+export class SessionSource implements Source {
   private readonly emitter = new Emitter();
   private readonly events: OrbitEvent[] = [];
   private readonly streams: AgentStream[] = [];
@@ -80,14 +91,17 @@ export class ClaudeSource implements Source {
   private readonly cwd: string;
   private timer?: NodeJS.Timeout;
   private tick = 0;
+  private readonly mainId?: string;
 
   constructor(
     private readonly sessionFile: string,
     cwdHint: string | undefined,
     private readonly live: boolean,
+    readonly format: SessionFormat = detectFormat(sessionFile),
   ) {
-    const probe = new ClaudeSessionParser("main", { home: homedir(), cwd: "/" });
+    const probe = this.parser("main", { cwd: undefined });
     probe.pushText(new JsonlTail(sessionFile).readNew().slice(0, 50).join("\n"));
+    this.mainId = probe.meta.sessionId;
     this.cwd = cwdHint ?? probe.meta.cwd ?? process.cwd();
     this.files = listRepoFiles(this.cwd);
     this.known = new Set<string>();
@@ -96,24 +110,36 @@ export class ClaudeSource implements Source {
       for (let i = 1; i <= parts.length; i++) this.known.add(parts.slice(0, i).join("/"));
     }
     this.addStream(sessionFile, { id: "main", label: "agent" });
-    for (const f of subagentFiles(sessionFile)) this.addStream(f, this.subInfo(f));
+    this.addSubagents();
     for (const s of this.streams) this.events.push(...this.drain(s));
     this.events.sort((a, b) => a.t - b.t);
     if (live) this.timer = setInterval(() => this.poll(), 250);
   }
 
-  private subInfo(file: string): AgentInfo {
-    const n = this.streams.length;
-    return { id: `sub:${basename(file, ".jsonl")}`, label: `subagent ${n}` };
+  private parser(agent: string, opts: { cwd?: string; isKnown?: (rel: string) => boolean }): SessionParser {
+    const ctx = { home: homedir(), ...opts };
+    return this.format === "codex" ? new CodexSessionParser(agent, ctx) : new ClaudeSessionParser(agent, ctx);
+  }
+
+  /** Subagent logs that appeared since the last scan: Claude keeps them beside the session, Codex links them by parent id. */
+  private addSubagents(): void {
+    const have = new Set(this.streams.map((s) => s.tail.file));
+    const found =
+      this.format === "codex"
+        ? this.mainId
+          ? codexSubagentFiles(this.sessionFile, this.mainId).map((h) => ({ file: h.file, name: h.nickname }))
+          : []
+        : subagentFiles(this.sessionFile).map((file) => ({ file, name: undefined }));
+    for (const { file, name } of found) {
+      if (have.has(file)) continue;
+      const label = name ? `subagent ${name}` : `subagent ${this.streams.length}`;
+      this.addStream(file, { id: `sub:${basename(file, ".jsonl")}`, label });
+    }
   }
 
   private addStream(file: string, info: AgentInfo): void {
     const known = this.known;
-    const parser = new ClaudeSessionParser(info.id, {
-      cwd: this.cwd,
-      home: homedir(),
-      isKnown: known.size ? (rel) => known.has(rel) : undefined,
-    });
+    const parser = this.parser(info.id, { cwd: this.cwd, isKnown: known.size ? (rel) => known.has(rel) : undefined });
     this.streams.push({ info, tail: new JsonlTail(file), parser });
   }
 
@@ -125,10 +151,7 @@ export class ClaudeSource implements Source {
 
   private poll(): void {
     this.tick++;
-    if (this.tick % 4 === 0) {
-      const have = new Set(this.streams.map((s) => s.tail.file));
-      for (const f of subagentFiles(this.sessionFile)) if (!have.has(f)) this.addStream(f, this.subInfo(f));
-    }
+    if (this.tick % 4 === 0) this.addSubagents();
     const fresh: OrbitEvent[] = [];
     for (const s of this.streams) fresh.push(...this.drain(s));
     if (!fresh.length) return;
@@ -146,7 +169,7 @@ export class ClaudeSource implements Source {
     const project = basename(this.cwd);
     const bits = [main.gitBranch && `⎇ ${main.gitBranch}`, main.model, `session ${(main.sessionId ?? basename(this.sessionFile)).slice(0, 8)}`];
     return {
-      mode: "claude",
+      mode: this.format,
       title: project,
       subtitle: bits.filter(Boolean).join("  ·  "),
       files: this.files,
@@ -198,10 +221,10 @@ export class GitSource implements Source {
   close(): void {}
 }
 
-/** Waits for a new Claude Code session in `cwd`, then becomes a live ClaudeSource. */
+/** Waits for a new Claude Code session or Codex rollout in `cwd`, then becomes a live SessionSource. */
 export class WaitingSource implements Source {
   private readonly emitter = new Emitter();
-  private inner?: ClaudeSource;
+  private inner?: SessionSource;
   private unsubInner?: () => void;
   private readonly timer: NodeJS.Timeout;
 
@@ -213,9 +236,10 @@ export class WaitingSource implements Source {
     const dir = projectDirFor(cwd);
     this.timer = setInterval(() => {
       if (this.inner) return;
-      const file = latestSession(dir, since);
+      // Codex rollouts live under dated folders; a session that starts now lands in today's (or, near midnight, yesterday's).
+      const file = latestSession(dir, since) ?? latestCodexSession(cwd, { newerThanMs: since, days: 2 });
       if (!file) return;
-      this.inner = new ClaudeSource(file, cwd, true);
+      this.inner = new SessionSource(file, cwd, true);
       this.unsubInner = this.inner.subscribe((m) => this.emitter.emit(m));
       onAttach?.(file);
       this.emitter.emit({ type: "reset" });

@@ -2,11 +2,12 @@
 
 Watch your coding agent orbit your codebase.
 
-orbitrace opens a 60 FPS WebGL view of your repo in the browser. Every file and folder is a node in a radial 3D tree. While Claude Code works, a comet flies to each file it reads, greps or edits. Edits glow gold, failed tool calls pulse red, and the header shows the context window filling up. A scrubber lets you rewind the whole session. `--git` replays your commit history the same way, and the `REC` button saves a 15 second WebM clip you can post as is.
+orbitrace opens a 60 FPS WebGL view of your repo in the browser. Every file and folder is a node in a radial 3D tree. While Claude Code or Codex CLI works, a comet flies to each file it reads, greps or edits. Edits glow gold, failed tool calls pulse red, and the header shows the context window filling up. A scrubber lets you rewind the whole session. `--git` replays your commit history the same way, and the `REC` button saves a 15 second WebM clip you can post as is.
 
 ```bash
-npx orbitrace                 # latest Claude Code session for this folder, live
+npx orbitrace                 # latest Claude Code or Codex session for this folder, live
 npx orbitrace -- claude       # start an agent and watch it from its first move
+npx orbitrace -- codex        # same, for Codex CLI
 npx orbitrace --git 300       # replay the last 300 commits
 ```
 
@@ -18,7 +19,7 @@ There are no runtime dependencies, no accounts and no network calls. It reads fi
 - **Comets** are agents. The main session is cyan. Each subagent gets its own colour, and its trail shows its recent path.
 - **Heat** decays over a few seconds of replay time. A file that is read over and over stays hot. Edits are gold and errors are red.
 - **Header stats:** the context window (input plus cache tokens of the latest turn) and fresh tokens (input, cache creation and output, deduplicated per message). It also counts tool output, tool calls, files touched and errors.
-- **Hot files** lists the hottest files right now. The `≈ est.` column is the size of tool output attributed to each file, shown in tokens (characters divided by 4). Claude Code logs tokens per turn, not per file, so this number is an estimate and is labelled as one.
+- **Hot files** lists the hottest files right now. The `≈ est.` column is the size of tool output attributed to each file, shown in tokens (characters divided by 4). Both agents log tokens per model call, not per file, so this number is an estimate and is labelled as one.
 - **Timeline:** a histogram of activity, with red ticks for errors. Idle gaps are compressed, so a session with a lunch break still plays in one go.
 
 ## Controls
@@ -36,18 +37,21 @@ There are no runtime dependencies, no accounts and no network calls. It reads fi
 
 | Mode | Reads | Live |
 | --- | --- | --- |
-| default | newest `~/.claude/projects/<slug>/*.jsonl` for `--cwd` | yes, tails the file |
-| `<file.jsonl>` | that session | yes, unless `--no-live` |
-| `-- claude ...` | waits for the session that the started agent creates | yes |
+| default | the newer of `~/.claude/projects/<slug>/*.jsonl` and the newest Codex rollout whose `cwd` is `--cwd` | yes, tails the file |
+| `--claude`, `--codex` | the same, restricted to one agent | yes |
+| `<file.jsonl>` | that session; Claude Code or Codex is detected from the first line | yes, unless `--no-live` |
+| `-- claude ...`, `-- codex ...` | waits for the session that the started agent creates | yes |
 | `--git [N]` | `git log --name-status` of the last N commits | no |
 
-Codex, OpenCode and Gemini CLI logs are not supported yet. The ingest layer (`src/ingest/`) turns each source into one flat `OrbitEvent[]`, so adding a source means writing one parser plus its tests.
+Codex CLI rollouts (`$CODEX_HOME/sessions/YYYY/MM/DD/rollout-*.jsonl`) are read in both of their shapes: direct `exec_command` / `apply_patch` calls, and code-mode `exec` cells that call several `tools.*` at once. Codex does most of its work through the shell, so orbitrace classifies each command by what it runs: `cat`, `nl` and `sed -n` are reads, `rg`, `grep`, `find` and `ls` are searches, `sed -i` is an edit, and `apply_patch` headers are edits and new files. Subagents are linked to their parent by `parent_thread_id` and labelled with their nickname. Token usage comes from `token_count` events; Codex counts cached input inside `input_tokens`, so fresh tokens are input minus cache plus output.
+
+OpenCode and Gemini CLI logs are not supported yet. The ingest layer (`src/ingest/`) turns each source into one flat `OrbitEvent[]`, so adding a source means writing one parser plus its tests.
 
 ## How it works
 
 ```
-session.jsonl / git log
-        │  src/ingest  (parse, dedupe usage by message id, map paths to repo-relative)
+session.jsonl / rollout.jsonl / git log
+        │  src/ingest  (parse, dedupe usage, classify shell commands, map paths to repo-relative)
         ▼
   OrbitEvent[]  ──►  src/server.ts  GET /api/snapshot, SSE /api/stream (tails the file)
                                   │

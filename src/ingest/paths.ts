@@ -30,7 +30,7 @@ const SUBCOMMAND_TOOLS = new Set(["npm", "pnpm", "yarn", "bun", "npx", "git", "c
  * When `isKnown` is set, relative candidates must exist in the repo tree; absolute ones
  * outside the repo are kept only if they were written as explicit paths.
  */
-export function bashPaths(command: string, ctx: PathContext, limit = 6): string[] {
+export function bashPaths(command: string, ctx: PathContext, limit = 6, base = ctx.cwd): string[] {
   const tokens: string[] = [];
   for (const m of command.matchAll(SHELL_SPLIT)) {
     const tok = m[1] ?? m[2] ?? m[3] ?? "";
@@ -38,7 +38,7 @@ export function bashPaths(command: string, ctx: PathContext, limit = 6): string[
   }
   const found: string[] = [];
   const seen = new Set<string>();
-  let cwd = ctx.cwd;
+  let cwd = base;
   let commandStart = true;
   let skipSubcommand = false;
   for (let i = 0; i < tokens.length; i++) {

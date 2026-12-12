@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 import { spawn } from "node:child_process";
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, realpathSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { latestSession, projectDirFor } from "./ingest/discover.js";
+import { latestCodexSession, latestSession, projectDirFor } from "./ingest/discover.js";
 import { startServer } from "./server.js";
-import { ClaudeSource, GitSource, WaitingSource, type Source } from "./sources.js";
+import { SessionSource, GitSource, WaitingSource, type Source } from "./sources.js";
 
 export interface CliOptions {
   file?: string;
@@ -16,6 +16,8 @@ export interface CliOptions {
   live: boolean;
   command: string[];
   help: boolean;
+  /** Restrict session discovery to one agent; undefined picks whichever logged most recently. */
+  agent?: "claude" | "codex";
 }
 
 export function parseArgs(argv: string[], cwd = process.cwd()): CliOptions {
@@ -36,6 +38,7 @@ export function parseArgs(argv: string[], cwd = process.cwd()): CliOptions {
     else if (a === "--cwd") o.cwd = resolve(argv[++i] ?? ".");
     else if (a === "--no-open") o.open = false;
     else if (a === "--no-live") o.live = false;
+    else if (a === "--codex" || a === "--claude") o.agent = a === "--codex" ? "codex" : "claude";
     else if (!a.startsWith("-")) o.file = resolve(a);
     else throw new Error(`unknown option ${a}`);
   }
@@ -43,17 +46,30 @@ export function parseArgs(argv: string[], cwd = process.cwd()): CliOptions {
   return o;
 }
 
+/** The session log to open for `cwd`: the newest of Claude Code's and Codex CLI's, unless `agent` names one. */
+export function findSession(
+  cwd: string,
+  agent?: "claude" | "codex",
+  dirs: { claudeProjectDir?: string; codexHome?: string } = {},
+): string | undefined {
+  const claude = agent === "codex" ? undefined : latestSession(dirs.claudeProjectDir ?? projectDirFor(cwd));
+  const codex = agent === "claude" ? undefined : latestCodexSession(cwd, { home: dirs.codexHome });
+  if (!claude || !codex) return claude ?? codex;
+  return statSync(codex).mtimeMs > statSync(claude).mtimeMs ? codex : claude;
+}
+
 const HELP = `orbitrace: watch your coding agent orbit your codebase
 
-  orbitrace                    latest Claude Code session for this folder, live
-  orbitrace <session.jsonl>    a specific session file
-  orbitrace -- claude [args]   start an agent and watch it from its first move
+  orbitrace                    latest Claude Code or Codex CLI session for this folder, live
+  orbitrace <session.jsonl>    a specific session file (Claude Code or Codex rollout)
+  orbitrace -- claude [args]   start an agent (claude, codex, …) and watch it from its first move
   orbitrace --git [N]          replay the last N commits (default 300)
 
   --cwd <dir>   project folder (default: current)
   --port <n>    port (default 4317, next free one if busy)
   --no-open     do not open the browser
   --no-live     do not follow the file for new events
+  --claude, --codex   only look for that agent's sessions
 `;
 
 async function main(): Promise<void> {
@@ -72,11 +88,11 @@ async function main(): Promise<void> {
   } else if (opts.command.length) {
     source = new WaitingSource(opts.cwd, Date.now(), (f) => log(`attached to ${f}`));
   } else {
-    const file = opts.file ?? latestSession(projectDirFor(opts.cwd));
+    const file = opts.file ?? findSession(opts.cwd, opts.agent);
     if (!file) {
-      log(`no Claude Code session found for ${opts.cwd}; showing git history instead`);
+      log(`no ${opts.agent ?? "Claude Code or Codex"} session found for ${opts.cwd}; showing git history instead`);
       source = new GitSource(opts.cwd, 300);
-    } else source = new ClaudeSource(file, opts.file ? undefined : opts.cwd, opts.live);
+    } else source = new SessionSource(file, opts.file ? undefined : opts.cwd, opts.live);
   }
 
   const srv = await startServer(source, webDir, opts.port);

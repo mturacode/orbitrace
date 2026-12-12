@@ -36,7 +36,7 @@ declare global {
   }
 }
 
-const TAU = { claude: 3.2, git: 2.4, waiting: 3.2 };
+const TAU = { claude: 3.2, codex: 3.2, git: 2.4, waiting: 3.2 };
 
 const scene = new OrbitScene(document.getElementById("stage")!, document.getElementById("labels")!);
 let model: OrbitModel | null = null;
@@ -128,7 +128,7 @@ async function load(): Promise<void> {
   model = m;
   scene.setModel(m);
   hud.setModel(m, snap.live);
-  hud.setEmpty(snap.mode === "waiting" ? `waiting for Claude Code in ${snap.subtitle || snap.title}…` : m.eventCount === 0 ? "no events in this session yet" : null);
+  hud.setEmpty(snap.mode === "waiting" ? `waiting for an agent in ${snap.title}…` : m.eventCount === 0 ? "no events in this session yet" : null);
   const pending = buffer;
   buffer = [];
   for (const b of pending) ingest(b);

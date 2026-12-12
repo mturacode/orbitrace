@@ -95,7 +95,7 @@ describe.skipIf(!process.env.ORBITRACE_E2E)("viewer in a real browser", () => {
     rmSync(root, { recursive: true, force: true });
   });
 
-  it("renders a Claude session: lit scene, hot files, no console errors", async () => {
+  it("renders a Claude session and records it: lit scene, no console errors, playable WebM", async () => {
     const repo = join(root, "demo");
     for (const d of ["src", "test"]) mkdirSync(join(repo, d), { recursive: true });
     for (const f of ["src/app.ts", "src/util.ts", "test/app.test.ts", "README.md", "package.json"]) writeFileSync(join(repo, f), "");
@@ -109,12 +109,23 @@ describe.skipIf(!process.env.ORBITRACE_E2E)("viewer in a real browser", () => {
 
     const source = new ClaudeSource(session, repo, false);
     const { probe, errors, state, page } = await render(browser, source, "claude.png");
+    const download = page.waitForEvent("download", { timeout: 15_000 });
+    await page.evaluate(() => window.__orbitrace.record(2));
+    const clip = join(root, (await download).suggestedFilename());
+    await (await download).saveAs(clip);
     source.close();
     await page.close();
 
     expect(errors).toEqual([]);
     expect(state.error).toBeNull();
     expect(state.title).toBe("demo");
+    expect(clip).toMatch(/orbitrace-demo\.(webm|mp4)$/);
+    const video = JSON.parse(
+      execFileSync("ffprobe", ["-v", "error", "-select_streams", "v:0", "-count_frames", "-show_entries", "stream=codec_name,width,height,nb_read_frames", "-of", "json", clip]).toString(),
+    ).streams[0];
+    expect(video.width).toBe(1600);
+    expect(video.height).toBe(900);
+    expect(Number(video.nb_read_frames)).toBeGreaterThan(20);
     expect(state.events).toBeGreaterThan(5);
     expect(state.nodes).toBeGreaterThan(5);
     expect(probe.mean).toBeGreaterThan(0.01);

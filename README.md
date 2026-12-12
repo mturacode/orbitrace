@@ -75,7 +75,7 @@ pnpm test           # unit tests
 pnpm test:e2e       # builds, then renders real sessions in headless Chrome and checks pixels
 ```
 
-`pnpm test:e2e` needs Chrome or a Playwright Chromium in its cache. Set `ORBITRACE_SHOTS=<dir>` to save the screenshots it checks.
+`pnpm test:e2e` needs Chrome (or a Playwright Chromium in its cache) and `ffprobe`, which checks the recorded WebM. Set `ORBITRACE_SHOTS=<dir>` to save the screenshots it checks.
 
 ## License
 

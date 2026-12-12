@@ -30,6 +30,8 @@ declare global {
       probe(): Promise<Probe>;
       /** jump to a fraction (0..1) of the timeline and pause */
       seek(fraction: number): void;
+      /** the REC button with a custom length, so tests need not wait 15 s */
+      record(seconds: number): void;
     };
   }
 }
@@ -54,12 +56,14 @@ const hud = new Hud({
   togglePlay: () => model && play.togglePlay(model.timeline.duration),
   setSpeed: (s) => play.setSpeed(s),
   goLive: () => model && play.goLive(model.timeline.duration),
-  record: () => {
-    if (!model || recorder.recording) return;
-    recorder.start(15, `orbitrace-${model.title.replace(/[^\w.-]+/g, "_")}`);
-  },
+  record: () => record(15),
   colorOf: (agent) => scene.cometColor(agent),
 });
+
+function record(seconds: number): void {
+  if (!model || recorder.recording) return;
+  recorder.start(seconds, `orbitrace-${model.title.replace(/[^\w.-]+/g, "_")}`);
+}
 
 const recorder = new Recorder(
   scene.canvas,
@@ -88,6 +92,7 @@ window.__orbitrace = {
     play.seek(fraction * model.timeline.duration, model.timeline.duration);
     play.playing = false;
   },
+  record: (seconds) => record(seconds),
 };
 
 function ingest(batch: StreamBatch): void {

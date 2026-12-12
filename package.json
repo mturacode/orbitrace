@@ -39,7 +39,8 @@
     "test": "vitest run",
     "dev": "vite",
     "start": "node dist/cli.js",
-    "test:e2e": "pnpm build && ORBITRACE_E2E=1 vitest run test/e2e.test.ts"
+    "test:e2e": "pnpm build && ORBITRACE_E2E=1 vitest run test/e2e.test.ts",
+    "prepublishOnly": "pnpm typecheck && pnpm build && pnpm test"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

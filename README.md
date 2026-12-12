@@ -17,13 +17,7 @@ npx orbitrace --git 300       # replay the last 300 commits
 
 There are no runtime dependencies, no accounts and no network calls. It reads files that are already on your disk and serves the viewer on `127.0.0.1`.
 
-> **Not on npm yet.** Until the first release, run it from a clone (Node 20 or newer, any browser with WebGL2):
->
-> ```bash
-> git clone https://github.com/mturacode/orbitrace && cd orbitrace
-> pnpm install && pnpm build
-> node dist/cli.js --cwd /path/to/your/repo     # or: pnpm link --global, then `orbitrace` anywhere
-> ```
+Node 20 or newer and any browser with WebGL2. `npm i -g orbitrace` if you would rather type `orbitrace`.
 
 ## Why
 

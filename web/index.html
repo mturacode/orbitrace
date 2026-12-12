@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>orbitrace</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='5' fill='%239ef0ff'/%3E%3Cellipse cx='16' cy='16' rx='14' ry='6' fill='none' stroke='%239ef0ff' stroke-width='2' transform='rotate(-25 16 16)'/%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <div id="stage"></div>
+    <div id="labels"></div>
+
+    <header class="glass" id="brand">
+      <div class="wordmark"><span class="dot"></span>orbitrace</div>
+      <div id="title">…</div>
+      <div id="subtitle"></div>
+      <div id="agents"></div>
+    </header>
+
+    <section class="glass" id="stats">
+      <div class="stat wide">
+        <label id="ctx-label">context</label>
+        <b id="ctx">0</b>
+        <div class="gauge"><i id="ctx-bar"></i></div>
+      </div>
+      <div class="stat"><label id="s1-label">fresh tokens</label><b id="s1">0</b></div>
+      <div class="stat"><label id="s2-label">≈ tool output</label><b id="s2">0</b></div>
+      <div class="stat"><label id="s3-label">tool calls</label><b id="s3">0</b></div>
+      <div class="stat"><label id="s4-label">files</label><b id="s4">0</b></div>
+      <div class="stat err"><label>errors</label><b id="s5">0</b></div>
+    </section>
+
+    <section class="glass" id="hot">
+      <h3>hot files <span class="hint" title="Tokens per file are estimated from tool output length (≈ chars / 4); the session log has usage per turn, not per file.">≈ est.</span></h3>
+      <ol id="hot-list"></ol>
+    </section>
+
+    <section id="ticker"></section>
+
+    <footer class="glass" id="timeline">
+      <button id="play" title="play / pause (space)">❚❚</button>
+      <div id="clock"><b id="clock-time">--:--</b><span id="clock-elapsed"></span></div>
+      <div id="track">
+        <canvas id="histogram"></canvas>
+        <div id="played"></div>
+        <div id="playhead"></div>
+      </div>
+      <div id="speeds"></div>
+      <button id="live" class="pill" title="jump to now (L)">LIVE</button>
+      <button id="rec" class="pill rec" title="record 15 s WebM (R)">● REC 15s</button>
+    </footer>
+
+    <div id="empty" hidden>
+      <div class="pulse"></div>
+      <p id="empty-text">waiting for the agent…</p>
+    </div>
+
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

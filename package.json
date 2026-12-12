@@ -1,0 +1,33 @@
+{
+  "name": "orbitrace",
+  "version": "0.1.0",
+  "description": "Watch your coding agent orbit your codebase: a live 3D x-ray of Claude Code sessions and git history.",
+  "type": "module",
+  "license": "MIT",
+  "bin": {
+    "orbitrace": "dist/cli.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json && vite build",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "dev": "vite",
+    "start": "node dist/cli.js",
+    "test:e2e": "pnpm build && ORBITRACE_E2E=1 vitest run test/e2e.test.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.187.0",
+    "playwright-core": "^1.66.0",
+    "three": "^0.187.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
+  }
+}
